@@ -1,53 +1,57 @@
 // =====================================================================
-// Tipos do Módulo Clínico — Anamnese Express & Teste de Carga
+// Tipos do Módulo Clínico — Anamnese
 // =====================================================================
 
-/** Regiões do corpo disponíveis no Teste de Carga. */
-export type RegiaoCorporal =
+/** Zonas corporais selecionáveis no boneco anatómico (vista de frente). */
+export type ZonaCorporal =
   | "cervical"
   | "dorsal"
   | "lombar"
-  | "membro_superior_direito"
-  | "membro_superior_esquerdo"
-  | "membro_inferior_direito"
-  | "membro_inferior_esquerdo";
+  | "ombro_direito"
+  | "ombro_esquerdo"
+  | "cotovelo_direito"
+  | "cotovelo_esquerdo"
+  | "punho_direito"
+  | "punho_esquerdo"
+  | "anca_direita"
+  | "anca_esquerda"
+  | "joelho_direito"
+  | "joelho_esquerdo"
+  | "tornozelo_direito"
+  | "tornozelo_esquerdo";
 
-/** Grau de limitação funcional observado na região testada. */
-export type GrauLimitacao = "sem" | "ligeira" | "moderada" | "severa";
+/** Tipo de dor referido pelo paciente (seleção rápida, múltipla escolha). */
+export type TipoDor = "moinha" | "pontada" | "queimadura" | "espasmo" | "dormencia";
 
-/** Tipo(s) de restrição identificados (pode ser seleção múltipla). */
-export type TipoRestricao =
-  | "articular"
-  | "muscular"
-  | "fascial"
-  | "neural"
-  | "mista";
+/** Fatores que agravam a sintomatologia (checkboxes rápidos). */
+export type FatorAgravamento = "sentar" | "estar_de_pe" | "movimento" | "esforco" | "fim_do_dia" | "frio";
 
-/** Lateralidade, aplicável sobretudo a membros. */
-export type Lateralidade = "esquerdo" | "direito" | "bilateral" | null;
+/** Fatores que aliviam a sintomatologia (checkboxes rápidos). */
+export type FatorAlivio = "calor" | "repouso" | "movimento" | "medicacao" | "alongamento";
 
-/** Resultado do Teste de Carga para uma única região corporal. */
-export interface TesteCargaRegiao {
-  regiao: RegiaoCorporal;
-  grau: GrauLimitacao;
-  /** Um ou mais tipos de restrição associados a esta região. */
-  tiposRestricao: TipoRestricao[];
-  lado?: Lateralidade;
-}
-
-/** Payload completo submetido pelo terapeuta no fluxo de preenchimento rápido. */
-export interface AnamneseExpress {
+/** Payload completo da Anamnese, preenchido no fluxo rápido pelo terapeuta. */
+export interface Anamnese {
   pacienteId: string;
   consultaId: string;
   /** Sintomas referidos pelo paciente em linguagem simples (chips/inputs rápidos). */
   sintomasPrincipais: string[];
-  /** Escala de dor (0 = sem dor, 10 = dor máxima imaginável). */
-  escalaDor: number;
-  /** Resultado do Teste de Carga, uma entrada por região avaliada. */
-  regioesTeste: TesteCargaRegiao[];
+  /** Zonas selecionadas no boneco anatómico. */
+  zonasCorporais: ZonaCorporal[];
+  /** Intensidade da dor (0 = sem dor, 10 = dor máxima imaginável). */
+  intensidadeDor: number;
+  /** Se a dor é referida como irradiada para outra zona. */
+  dorIrradiada: boolean;
+  /** Para onde irradia, texto livre curto (só relevante se dorIrradiada = true). */
+  dorIrradiadaPara?: string;
+  /** Tipo(s) de dor descritos pelo paciente. */
+  tipoDor: TipoDor[];
+  /** Fatores que agravam a sintomatologia. */
+  fatoresAgravamento: FatorAgravamento[];
+  /** Fatores que aliviam a sintomatologia. */
+  fatoresAlivio: FatorAlivio[];
   /** Observações livres adicionais do terapeuta (opcional). */
   observacoes?: string;
 }
 
 /** Estrutura persistida em `anamneses_testes_carga.dados_teste_carga` (JSONB). */
-export type DadosTesteCargaJSON = TesteCargaRegiao[];
+export type DadosTesteCargaJSON = ZonaCorporal[];

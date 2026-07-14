@@ -72,8 +72,14 @@ create table public.pacientes (
   terapeuta_id      uuid not null references public.perfis_terapeutas (id) on delete cascade,
   nome_completo     text not null,
   data_nascimento   date,
+  -- Idade rápida, para o fluxo de criação de utente sem sair do agendamento
+  -- (alternativa a `data_nascimento`, que pode ser preenchida depois).
+  idade             smallint check (idade between 0 and 130),
   telefone          text,
   email             text,
+  -- Profissão/atividade — relevante para o diagnóstico físico (posturas,
+  -- gestos repetitivos, cargas).
+  profissao         text,
   notas_gerais      text,
   criado_em         timestamptz not null default now(),
   atualizado_em     timestamptz not null default now()
@@ -126,32 +132,38 @@ comment on column public.consultas.duracao_minutos is 'Duração real da consult
 
 -- ---------------------------------------------------------------------
 -- 6. Tabela: anamneses_testes_carga
---    Ligada à consulta e ao paciente. Guarda os dados brutos (JSONB)
---    do Teste de Carga + o relatório de texto já gerado.
+--    Ligada à consulta e ao paciente. Guarda as zonas assinaladas no
+--    boneco anatómico (JSONB) + os descritores rápidos de dor + o
+--    relatório de texto já gerado.
 -- ---------------------------------------------------------------------
 create table public.anamneses_testes_carga (
-  id                    uuid primary key default gen_random_uuid(),
-  consulta_id           uuid not null references public.consultas (id) on delete cascade,
-  paciente_id           uuid not null references public.pacientes (id) on delete cascade,
-  terapeuta_id          uuid not null references public.perfis_terapeutas (id) on delete cascade,
-  sintomas_principais   text[],
-  escala_dor            smallint check (escala_dor between 0 and 10),
-  dados_teste_carga     jsonb not null default '[]'::jsonb,
-  -- Exemplo de dados_teste_carga:
-  -- [
-  --   { "regiao": "lombar", "grau": "moderada", "tiposRestricao": ["articular","muscular"], "lado": null },
-  --   { "regiao": "membro_inferior_direito", "grau": "ligeira", "tiposRestricao": ["fascial"], "lado": "direito" }
-  -- ]
-  relatorio_gerado      text,
-  observacoes           text,
-  criado_em             timestamptz not null default now()
+  id                      uuid primary key default gen_random_uuid(),
+  consulta_id             uuid not null references public.consultas (id) on delete cascade,
+  paciente_id             uuid not null references public.pacientes (id) on delete cascade,
+  terapeuta_id            uuid not null references public.perfis_terapeutas (id) on delete cascade,
+  sintomas_principais     text[],
+  escala_dor              smallint check (escala_dor between 0 and 10),
+  dados_teste_carga       jsonb not null default '[]'::jsonb,
+  -- Exemplo de dados_teste_carga (zonas assinaladas no boneco anatómico):
+  -- ["cervical", "ombro_direito", "lombar", "joelho_esquerdo"]
+  dor_irradiada           boolean not null default false,
+  dor_irradiada_para      text,
+  tipo_dor                text[] not null default '{}',
+  -- Valores esperados em tipo_dor: moinha | pontada | queimadura | espasmo | dormencia
+  fatores_agravamento     text[] not null default '{}',
+  -- Valores esperados: sentar | estar_de_pe | movimento | esforco | fim_do_dia | frio
+  fatores_alivio          text[] not null default '{}',
+  -- Valores esperados: calor | repouso | movimento | medicacao | alongamento
+  relatorio_gerado        text,
+  observacoes             text,
+  criado_em               timestamptz not null default now()
 );
 
 create index idx_anamneses_consulta on public.anamneses_testes_carga (consulta_id);
 create index idx_anamneses_paciente on public.anamneses_testes_carga (paciente_id);
 create index idx_anamneses_terapeuta on public.anamneses_testes_carga (terapeuta_id);
 
-comment on column public.anamneses_testes_carga.dados_teste_carga is 'Estrutura JSONB com o resultado do Teste de Carga por região corporal (ver src/types/clinical.ts).';
+comment on column public.anamneses_testes_carga.dados_teste_carga is 'Zonas corporais assinaladas no boneco anatómico (ver src/types/clinical.ts — ZonaCorporal[]).';
 
 -- ---------------------------------------------------------------------
 -- 7. Triggers: manter `atualizado_em` sincronizado

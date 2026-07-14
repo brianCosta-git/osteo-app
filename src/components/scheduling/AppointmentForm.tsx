@@ -5,6 +5,9 @@
 // A escolha do "Tipo de Consulta" define uma duração padrão, mas o
 // terapeuta pode sempre ajustar livremente (slider + input numérico),
 // tanto ao marcar como para prolongar uma consulta em curso.
+//
+// Suporta também a criação rápida de um novo utente sem sair do ecrã
+// (alterna entre "Utente existente" e "+ Novo Utente").
 // =====================================================================
 
 import { useState } from "react";
@@ -20,8 +23,20 @@ export interface PacienteOption {
   nome: string;
 }
 
+/** Dados de um utente criado na hora, diretamente no fluxo de agendamento. */
+export interface NovoUtenteInline {
+  nomeCompleto: string;
+  idade?: number;
+  telefone?: string;
+  email?: string;
+  profissao?: string;
+}
+
 export interface NovaConsultaPayload {
-  pacienteId: string;
+  /** Preenchido quando se escolhe um utente já existente. */
+  pacienteId?: string;
+  /** Preenchido quando se cria um novo utente sem sair do ecrã. */
+  novoUtente?: NovoUtenteInline;
   tipo: TipoConsulta;
   data: string; // yyyy-mm-dd
   hora: string; // HH:mm
@@ -32,8 +47,14 @@ export interface NovaConsultaPayload {
 export interface AppointmentFormProps {
   /** Lista de pacientes do terapeuta (para o select). Tem um valor de demonstração por omissão. */
   pacientes?: PacienteOption[];
+  /** Data pré-preenchida (yyyy-mm-dd) — útil ao abrir a partir de um dia do calendário. */
+  initialDate?: string;
+  /** Hora pré-preenchida (HH:mm). */
+  initialHora?: string;
   /** Callback chamado com os dados da consulta ao submeter o formulário. */
   onSubmit?: (payload: NovaConsultaPayload) => void;
+  /** Callback chamado ao cancelar (usado quando o formulário está num modal). */
+  onCancelar?: () => void;
 }
 
 // Dados de demonstração — substituir por `usePacientes()` ligado ao Supabase
@@ -53,16 +74,29 @@ function horaFim(data: string, hora: string, duracaoMinutos: number): string {
 
 export default function AppointmentForm({
   pacientes = PACIENTES_DEMO,
+  initialDate,
+  initialHora,
   onSubmit,
+  onCancelar,
 }: AppointmentFormProps) {
+  const [modoUtente, setModoUtente] = useState<"existente" | "novo">("existente");
   const [tipo, setTipo] = useState<TipoConsulta>("osteopatia");
   const [duracaoMinutos, setDuracaoMinutos] = useState<number>(
     TIPOS_CONSULTA.find((t) => t.tipo === "osteopatia")?.duracaoPadraoMinutos ?? 45
   );
   const [pacienteId, setPacienteId] = useState<string>(pacientes[0]?.id ?? "");
-  const [data, setData] = useState<string>(() => new Date().toISOString().slice(0, 10));
-  const [hora, setHora] = useState<string>("09:00");
+  const [data, setData] = useState<string>(initialDate ?? (() => new Date().toISOString().slice(0, 10))());
+  const [hora, setHora] = useState<string>(initialHora ?? "09:00");
   const [notas, setNotas] = useState<string>("");
+
+  // Campos do novo utente (criação inline)
+  const [novoNome, setNovoNome] = useState("");
+  const [novaIdade, setNovaIdade] = useState("");
+  const [novoTelefone, setNovoTelefone] = useState("");
+  const [novoEmail, setNovoEmail] = useState("");
+  const [novaProfissao, setNovaProfissao] = useState("");
+
+  const podeSubmeter = modoUtente === "existente" ? Boolean(pacienteId) : novoNome.trim().length > 0;
 
   /** Ao trocar o tipo de consulta, repõe a duração padrão desse tipo. */
   function handleTipoChange(novoTipo: TipoConsulta) {
@@ -84,15 +118,38 @@ export default function AppointmentForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const payload: NovaConsultaPayload = { pacienteId, tipo, data, hora, duracaoMinutos, notas };
+    if (!podeSubmeter) return;
+
+    const payload: NovaConsultaPayload = {
+      tipo,
+      data,
+      hora,
+      duracaoMinutos,
+      notas,
+      ...(modoUtente === "existente"
+        ? { pacienteId }
+        : {
+            novoUtente: {
+              nomeCompleto: novoNome.trim(),
+              idade: novaIdade ? Number(novaIdade) : undefined,
+              telefone: novoTelefone.trim() || undefined,
+              email: novoEmail.trim() || undefined,
+              profissao: novaProfissao.trim() || undefined,
+            },
+          }),
+    };
 
     // --- Exemplo de integração com Supabase (descomentar e ajustar) ---
-    // await supabase.from("consultas").insert({
-    //   terapeuta_id: user.id,
-    //   paciente_id: payload.pacienteId,
+    // let idParaConsulta = payload.pacienteId;
+    // if (payload.novoUtente) {
+    //   const novo = await criarPaciente(user.id, payload.novoUtente);
+    //   idParaConsulta = novo.id;
+    // }
+    // await criarConsulta(user.id, {
+    //   pacienteId: idParaConsulta!,
     //   tipo: payload.tipo,
-    //   data_hora_inicio: `${payload.data}T${payload.hora}:00`,
-    //   duracao_minutos: payload.duracaoMinutos,
+    //   dataHoraInicio: `${payload.data}T${payload.hora}:00`,
+    //   duracaoMinutos: payload.duracaoMinutos,
     //   notas: payload.notas,
     // });
 
@@ -109,23 +166,86 @@ export default function AppointmentForm({
         <p className="text-sm text-slate-500">Escolha o tipo e ajuste a duração livremente.</p>
       </div>
 
-      {/* Paciente */}
+      {/* Utente — existente ou criado na hora */}
       <div>
-        <label htmlFor="paciente" className="mb-1 block text-sm font-medium text-slate-700">
-          Paciente
-        </label>
-        <select
-          id="paciente"
-          value={pacienteId}
-          onChange={(e) => setPacienteId(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
-        >
-          {pacientes.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.nome}
-            </option>
-          ))}
-        </select>
+        <div className="mb-2 flex gap-1 rounded-lg bg-slate-100 p-1 text-sm">
+          <button
+            type="button"
+            onClick={() => setModoUtente("existente")}
+            className={`flex-1 rounded-md py-1.5 font-medium transition ${
+              modoUtente === "existente" ? "bg-white text-teal-700 shadow-sm" : "text-slate-500"
+            }`}
+          >
+            Utente existente
+          </button>
+          <button
+            type="button"
+            onClick={() => setModoUtente("novo")}
+            className={`flex-1 rounded-md py-1.5 font-medium transition ${
+              modoUtente === "novo" ? "bg-white text-teal-700 shadow-sm" : "text-slate-500"
+            }`}
+          >
+            + Novo Utente
+          </button>
+        </div>
+
+        {modoUtente === "existente" ? (
+          <select
+            id="paciente"
+            value={pacienteId}
+            onChange={(e) => setPacienteId(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+          >
+            {pacientes.length === 0 && <option value="">Sem utentes registados</option>}
+            {pacientes.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nome}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div className="space-y-2 rounded-lg border border-dashed border-teal-300 bg-teal-50/40 p-3">
+            <input
+              type="text"
+              value={novoNome}
+              onChange={(e) => setNovoNome(e.target.value)}
+              placeholder="Nome completo *"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                min={0}
+                max={130}
+                value={novaIdade}
+                onChange={(e) => setNovaIdade(e.target.value)}
+                placeholder="Idade"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+              />
+              <input
+                type="tel"
+                value={novoTelefone}
+                onChange={(e) => setNovoTelefone(e.target.value)}
+                placeholder="Contacto telefónico"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+              />
+            </div>
+            <input
+              type="email"
+              value={novoEmail}
+              onChange={(e) => setNovoEmail(e.target.value)}
+              placeholder="Email (opcional)"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+            <input
+              type="text"
+              value={novaProfissao}
+              onChange={(e) => setNovaProfissao(e.target.value)}
+              placeholder="Profissão/atividade"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+          </div>
+        )}
       </div>
 
       {/* Tipo de consulta — grelha de opções tocáveis (mobile-first) */}
@@ -245,12 +365,24 @@ export default function AppointmentForm({
         />
       </div>
 
-      <button
-        type="submit"
-        className="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700"
-      >
-        Confirmar Marcação
-      </button>
+      <div className="flex gap-2">
+        {onCancelar && (
+          <button
+            type="button"
+            onClick={onCancelar}
+            className="flex-1 rounded-lg border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+          >
+            Cancelar
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={!podeSubmeter}
+          className="flex-1 rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+        >
+          Confirmar Marcação
+        </button>
+      </div>
     </form>
   );
 }

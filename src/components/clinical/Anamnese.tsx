@@ -1,0 +1,321 @@
+// =====================================================================
+// Anamnese.tsx
+// -----------------------------------------------------------------------
+// Fluxo de preenchimento rápido do módulo clínico: boneco anatómico
+// (zonas a tratar), intensidade da dor, dor irradiada, tipo de dor e
+// fatores de agravamento/alívio. O relatório em PT-PT é gerado em tempo
+// real (gerarRelatorioClinico) à medida que o terapeuta clica.
+// =====================================================================
+
+import { useMemo, useState } from "react";
+import { gerarRelatorioClinico } from "../../lib/reportEngine";
+import type { Anamnese as AnamneseData, FatorAgravamento, FatorAlivio, TipoDor, ZonaCorporal } from "../../types/clinical";
+import BonecoAnatomico from "./BonecoAnatomico";
+import RelatorioPreview from "./RelatorioPreview";
+
+export interface AnamneseProps {
+  pacienteId: string;
+  consultaId: string;
+  nomePaciente?: string;
+  /** Chamado com os dados da anamnese + relatório já gerado, ao gravar. */
+  onGuardar?: (dados: AnamneseData, relatorioGerado: string) => void;
+}
+
+const SUGESTOES_SINTOMAS = ["Dor lombar", "Dor cervical", "Rigidez matinal", "Formigueiro", "Tontura", "Cefaleias"];
+
+const TIPOS_DOR: { valor: TipoDor; label: string }[] = [
+  { valor: "moinha", label: "Moinha" },
+  { valor: "pontada", label: "Pontada" },
+  { valor: "queimadura", label: "Queimadura" },
+  { valor: "espasmo", label: "Espasmo" },
+  { valor: "dormencia", label: "Dormência" },
+];
+
+const FATORES_AGRAVAMENTO: { valor: FatorAgravamento; label: string }[] = [
+  { valor: "sentar", label: "Piora ao sentar" },
+  { valor: "estar_de_pe", label: "Piora em pé" },
+  { valor: "movimento", label: "Piora em movimento" },
+  { valor: "esforco", label: "Piora com esforço" },
+  { valor: "fim_do_dia", label: "Piora ao fim do dia" },
+  { valor: "frio", label: "Piora com frio" },
+];
+
+const FATORES_ALIVIO: { valor: FatorAlivio; label: string }[] = [
+  { valor: "calor", label: "Melhora com calor" },
+  { valor: "repouso", label: "Melhora em repouso" },
+  { valor: "movimento", label: "Melhora em movimento" },
+  { valor: "medicacao", label: "Melhora com medicação" },
+  { valor: "alongamento", label: "Melhora com alongamento" },
+];
+
+export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuardar }: AnamneseProps) {
+  const [sintomasPrincipais, setSintomasPrincipais] = useState<string[]>([]);
+  const [novoSintoma, setNovoSintoma] = useState("");
+  const [zonasCorporais, setZonasCorporais] = useState<ZonaCorporal[]>([]);
+  const [intensidadeDor, setIntensidadeDor] = useState(0);
+  const [dorIrradiada, setDorIrradiada] = useState(false);
+  const [dorIrradiadaPara, setDorIrradiadaPara] = useState("");
+  const [tipoDor, setTipoDor] = useState<TipoDor[]>([]);
+  const [fatoresAgravamento, setFatoresAgravamento] = useState<FatorAgravamento[]>([]);
+  const [fatoresAlivio, setFatoresAlivio] = useState<FatorAlivio[]>([]);
+  const [observacoes, setObservacoes] = useState("");
+
+  const dados: AnamneseData = useMemo(
+    () => ({
+      pacienteId,
+      consultaId,
+      sintomasPrincipais,
+      zonasCorporais,
+      intensidadeDor,
+      dorIrradiada,
+      dorIrradiadaPara: dorIrradiada ? dorIrradiadaPara : undefined,
+      tipoDor,
+      fatoresAgravamento,
+      fatoresAlivio,
+      observacoes,
+    }),
+    [
+      pacienteId,
+      consultaId,
+      sintomasPrincipais,
+      zonasCorporais,
+      intensidadeDor,
+      dorIrradiada,
+      dorIrradiadaPara,
+      tipoDor,
+      fatoresAgravamento,
+      fatoresAlivio,
+      observacoes,
+    ]
+  );
+
+  const relatorio = useMemo(() => gerarRelatorioClinico(dados, { nomePaciente }), [dados, nomePaciente]);
+
+  function adicionarSintoma(sintoma: string) {
+    const limpo = sintoma.trim();
+    if (!limpo || sintomasPrincipais.includes(limpo)) return;
+    setSintomasPrincipais((atual) => [...atual, limpo]);
+    setNovoSintoma("");
+  }
+
+  function removerSintoma(sintoma: string) {
+    setSintomasPrincipais((atual) => atual.filter((s) => s !== sintoma));
+  }
+
+  function alternarTipoDor(tipo: TipoDor) {
+    setTipoDor((atual) => (atual.includes(tipo) ? atual.filter((t) => t !== tipo) : [...atual, tipo]));
+  }
+
+  function alternarFatorAgravamento(fator: FatorAgravamento) {
+    setFatoresAgravamento((atual) => (atual.includes(fator) ? atual.filter((f) => f !== fator) : [...atual, fator]));
+  }
+
+  function alternarFatorAlivio(fator: FatorAlivio) {
+    setFatoresAlivio((atual) => (atual.includes(fator) ? atual.filter((f) => f !== fator) : [...atual, fator]));
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-5">
+      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+        <h2 className="text-lg font-semibold text-slate-900">Anamnese</h2>
+        <p className="mb-4 text-sm text-slate-500">Sintomas, dor e zonas a tratar — tudo por cliques.</p>
+
+        {/* Sintomas principais — chips */}
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Sintomas principais</span>
+
+          {sintomasPrincipais.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {sintomasPrincipais.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => removerSintoma(s)}
+                  className="flex items-center gap-1 rounded-full border border-teal-600 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-700"
+                >
+                  {s} <span aria-hidden>×</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {SUGESTOES_SINTOMAS.filter((s) => !sintomasPrincipais.includes(s)).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => adicionarSintoma(s)}
+                className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-500 hover:border-slate-300"
+              >
+                + {s}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            value={novoSintoma}
+            onChange={(e) => setNovoSintoma(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                adicionarSintoma(novoSintoma);
+              }
+            }}
+            placeholder="Outro sintoma..."
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+          />
+        </div>
+      </div>
+
+      {/* Boneco anatómico */}
+      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="mb-1 text-sm font-semibold text-slate-700">Zonas a tratar</h3>
+        <p className="mb-3 text-xs text-slate-500">
+          Toque no boneco (ou na lista) para marcar as zonas — lateralidade do lado do próprio paciente.
+        </p>
+        <BonecoAnatomico value={zonasCorporais} onChange={setZonasCorporais} />
+      </div>
+
+      {/* Dor: intensidade, irradiação, tipo */}
+      <div className="space-y-5 rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-sm font-medium text-slate-700">Intensidade da dor (EVA)</span>
+            <span className="text-sm font-semibold text-teal-700">{intensidadeDor}/10</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={10}
+            step={1}
+            value={intensidadeDor}
+            onChange={(e) => setIntensidadeDor(Number(e.target.value))}
+            className="w-full accent-teal-600"
+          />
+        </div>
+
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Dor irradiada</span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setDorIrradiada(false)}
+              className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                !dorIrradiada
+                  ? "border-teal-600 bg-teal-600 text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+              }`}
+            >
+              Não
+            </button>
+            <button
+              type="button"
+              onClick={() => setDorIrradiada(true)}
+              className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                dorIrradiada
+                  ? "border-teal-600 bg-teal-600 text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+              }`}
+            >
+              Sim
+            </button>
+          </div>
+          {dorIrradiada && (
+            <input
+              type="text"
+              value={dorIrradiadaPara}
+              onChange={(e) => setDorIrradiadaPara(e.target.value)}
+              placeholder="Para onde irradia? (ex: membro inferior direito)"
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+          )}
+        </div>
+
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Tipo de dor</span>
+          <div className="flex flex-wrap gap-1.5">
+            {TIPOS_DOR.map((t) => {
+              const ativo = tipoDor.includes(t.valor);
+              return (
+                <button
+                  key={t.valor}
+                  type="button"
+                  onClick={() => alternarTipoDor(t.valor)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    ativo
+                      ? "border-teal-600 bg-teal-50 text-teal-700"
+                      : "border-slate-200 bg-white text-slate-500 hover:border-slate-300"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Fatores de agravamento / alívio */}
+      <div className="grid grid-cols-1 gap-5 rounded-2xl bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6">
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Fatores de agravamento</span>
+          <div className="space-y-1.5">
+            {FATORES_AGRAVAMENTO.map((f) => (
+              <label key={f.valor} className="flex items-center gap-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={fatoresAgravamento.includes(f.valor)}
+                  onChange={() => alternarFatorAgravamento(f.valor)}
+                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                />
+                {f.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">Fatores de alívio</span>
+          <div className="space-y-1.5">
+            {FATORES_ALIVIO.map((f) => (
+              <label key={f.valor} className="flex items-center gap-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={fatoresAlivio.includes(f.valor)}
+                  onChange={() => alternarFatorAlivio(f.valor)}
+                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                />
+                {f.label}
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Observações livres */}
+      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+        <label htmlFor="observacoes" className="mb-1.5 block text-sm font-medium text-slate-700">
+          Observações adicionais (opcional)
+        </label>
+        <textarea
+          id="observacoes"
+          value={observacoes}
+          onChange={(e) => setObservacoes(e.target.value)}
+          rows={2}
+          className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+        />
+      </div>
+
+      <RelatorioPreview relatorio={relatorio} />
+
+      <button
+        type="button"
+        onClick={() => onGuardar?.(dados, relatorio)}
+        className="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700"
+      >
+        Guardar Anamnese
+      </button>
+    </div>
+  );
+}

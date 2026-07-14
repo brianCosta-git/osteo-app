@@ -1,56 +1,60 @@
 // =====================================================================
 // Motor de Relatórios Clínicos (PT-PT)
 // -----------------------------------------------------------------------
-// Converte os dados simples do "Teste de Carga" (cliques rápidos) num
-// relatório clínico formal, em Português de Portugal, com terminologia
-// médica/osteopática. Corre 100% no cliente (sem chamadas externas).
+// Converte os dados simples da Anamnese (cliques rápidos + boneco
+// anatómico) num relatório clínico formal, em Português de Portugal.
+// Corre 100% no cliente (sem chamadas externas).
 // =====================================================================
 
-import type {
-  AnamneseExpress,
-  GrauLimitacao,
-  RegiaoCorporal,
-  TesteCargaRegiao,
-  TipoRestricao,
-} from "../types/clinical";
+import type { Anamnese, FatorAgravamento, FatorAlivio, TipoDor, ZonaCorporal } from "../types/clinical";
 
 // ---------------------------------------------------------------------
 // 1. Dicionários de terminologia
 // ---------------------------------------------------------------------
 
-/** Nome clínico da região, usado em frases descritivas ("a coluna lombar"). */
-const NOME_REGIAO: Record<RegiaoCorporal, string> = {
+const NOME_ZONA: Record<ZonaCorporal, string> = {
   cervical: "coluna cervical",
   dorsal: "coluna dorsal",
   lombar: "coluna lombar",
-  membro_superior_direito: "membro superior direito",
-  membro_superior_esquerdo: "membro superior esquerdo",
-  membro_inferior_direito: "membro inferior direito",
-  membro_inferior_esquerdo: "membro inferior esquerdo",
+  ombro_direito: "ombro direito",
+  ombro_esquerdo: "ombro esquerdo",
+  cotovelo_direito: "cotovelo direito",
+  cotovelo_esquerdo: "cotovelo esquerdo",
+  punho_direito: "punho direito",
+  punho_esquerdo: "punho esquerdo",
+  anca_direita: "anca direita",
+  anca_esquerda: "anca esquerda",
+  joelho_direito: "joelho direito",
+  joelho_esquerdo: "joelho esquerdo",
+  tornozelo_direito: "tornozelo direito",
+  tornozelo_esquerdo: "tornozelo esquerdo",
 };
 
-/** Substantivo "-algia" para regiões da coluna (usado quando há dor associada). */
-const ALGIA_REGIAO: Partial<Record<RegiaoCorporal, string>> = {
-  cervical: "cervicalgia",
-  dorsal: "dorsalgia",
-  lombar: "lombalgia",
+const TIPO_DOR_TEXTO: Record<TipoDor, string> = {
+  moinha: "tipo moinha (dor surda e contínua)",
+  pontada: "tipo pontada (dor aguda e súbita)",
+  queimadura: "tipo queimor (sensação de queimadura)",
+  espasmo: "tipo espasmo (contração muscular involuntária)",
+  dormencia: "acompanhada de dormência/parestesias",
 };
 
-/** Adjetivo clínico correspondente ao grau de limitação. */
-const ADJETIVO_GRAU: Record<GrauLimitacao, string> = {
-  sem: "sem limitação funcional relevante",
-  ligeira: "com ligeira limitação funcional",
-  moderada: "com moderada limitação funcional",
-  severa: "com limitação funcional severa",
+// Nota: os textos já incluem a contração "pela/pelo" (por+a / por+o),
+// para ligarem diretamente a seguir a "agravada"/"aliviada" sem repetir "por".
+const FATOR_AGRAVAMENTO_TEXTO: Record<FatorAgravamento, string> = {
+  sentar: "pela posição de sentado",
+  estar_de_pe: "pela permanência de pé",
+  movimento: "pelo movimento",
+  esforco: "pelo esforço físico",
+  fim_do_dia: "pelo final do dia",
+  frio: "pela exposição ao frio",
 };
 
-/** Terminologia formal para cada tipo de restrição identificado. */
-const TERMO_RESTRICAO: Record<TipoRestricao, string> = {
-  articular: "disfunção biomecânica segmentar",
-  muscular: "hipertonia compensatória",
-  fascial: "restrição de mobilidade fascial",
-  neural: "componente de tensão neural adaptativa",
-  mista: "padrão disfuncional misto (articular, muscular e fascial)",
+const FATOR_ALIVIO_TEXTO: Record<FatorAlivio, string> = {
+  calor: "pela aplicação de calor",
+  repouso: "pelo repouso",
+  movimento: "pelo movimento",
+  medicacao: "pela medicação",
+  alongamento: "pelo alongamento",
 };
 
 // ---------------------------------------------------------------------
@@ -73,42 +77,6 @@ function juntarComE(termos: string[]): string {
   return `${termos.slice(0, -1).join(", ")} e ${termos[termos.length - 1]}`;
 }
 
-/**
- * Gera a frase clínica para uma única região testada.
- * Exemplo: região "lombar", grau "moderada", restrições ["articular","muscular"]
- *  -> "Ao nível da coluna lombar, identifica-se lombalgia mecânica com moderada
- *      limitação funcional, associada a disfunção biomecânica segmentar e
- *      hipertonia compensatória."
- */
-function gerarFraseRegiao(item: TesteCargaRegiao): string | null {
-  if (item.grau === "sem" && item.tiposRestricao.length === 0) {
-    return `Ao nível ${prep(item)}, não se identificam alterações relevantes ao Teste de Carga.`;
-  }
-
-  const nomeRegiao = NOME_REGIAO[item.regiao];
-  const algia = ALGIA_REGIAO[item.regiao];
-  const ladoTexto = item.lado && item.lado !== "bilateral" ? ` ${item.lado}` : "";
-
-  const termosRestricao = item.tiposRestricao.map((t) => TERMO_RESTRICAO[t]);
-  const restricaoTexto = termosRestricao.length > 0
-    ? `, associada a ${juntarComE(termosRestricao)}`
-    : "";
-
-  if (algia) {
-    // Regiões da coluna: usa nomenclatura "-algia mecânica"
-    return `Ao nível da ${nomeRegiao}, identifica-se ${algia} mecânica ${ADJETIVO_GRAU[item.grau]}${restricaoTexto}.`;
-  }
-
-  // Membros: frase genérica com lateralidade
-  return `Ao nível do ${nomeRegiao}${ladoTexto}, observa-se quadro ${ADJETIVO_GRAU[item.grau]}${restricaoTexto}.`;
-}
-
-/** Preposição + nome de região para frases sem alterações. */
-function prep(item: TesteCargaRegiao): string {
-  const nome = NOME_REGIAO[item.regiao];
-  return nome.startsWith("membro") ? `do ${nome}` : `da ${nome}`;
-}
-
 // ---------------------------------------------------------------------
 // 3. Função principal — exportada
 // ---------------------------------------------------------------------
@@ -121,20 +89,16 @@ export interface OpcoesRelatorio {
 }
 
 /**
- * Recebe os dados rápidos do Teste de Carga (+ Anamnese Express) e
- * devolve um relatório clínico formal, em PT-PT, pronto a inserir
- * no processo do paciente ou a exportar para PDF.
+ * Recebe os dados rápidos da Anamnese e devolve um relatório clínico
+ * formal, em PT-PT, pronto a inserir no processo do paciente.
  */
-export function gerarRelatorioClinico(
-  dados: AnamneseExpress,
-  opcoes: OpcoesRelatorio = {}
-): string {
+export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio = {}): string {
   const dataRelatorio =
     opcoes.data ?? new Date().toLocaleDateString("pt-PT", { year: "numeric", month: "long", day: "numeric" });
 
   const linhas: string[] = [];
 
-  linhas.push("RELATÓRIO DE AVALIAÇÃO CLÍNICA — TESTE DE CARGA");
+  linhas.push("RELATÓRIO DE AVALIAÇÃO CLÍNICA — ANAMNESE");
   if (opcoes.nomePaciente) linhas.push(`Paciente: ${opcoes.nomePaciente}`);
   linhas.push(`Data da avaliação: ${dataRelatorio}`);
   linhas.push("");
@@ -146,24 +110,48 @@ export function gerarRelatorioClinico(
     );
   }
 
-  // Escala de dor
-  linhas.push(
-    `Escala de dor (EVA): ${dados.escalaDor}/10 — ${classificarEscalaDor(dados.escalaDor)}.`
-  );
-  linhas.push("");
+  // Escala de dor + tipo de dor + irradiação
+  linhas.push(`Escala de dor (EVA): ${dados.intensidadeDor}/10 — ${classificarEscalaDor(dados.intensidadeDor)}.`);
 
-  // Achados do Teste de Carga
-  linhas.push("Achados do Teste de Carga:");
-  const frasesRegioes = dados.regioesTeste
-    .map(gerarFraseRegiao)
-    .filter((f): f is string => Boolean(f));
+  if (dados.tipoDor.length > 0) {
+    linhas.push(`Caracteriza a dor como ${juntarComE(dados.tipoDor.map((t) => TIPO_DOR_TEXTO[t]))}.`);
+  }
 
-  if (frasesRegioes.length === 0) {
-    linhas.push("Sem registo de alterações nas regiões avaliadas.");
-  } else {
-    frasesRegioes.forEach((frase) => linhas.push(`- ${frase}`));
+  if (dados.dorIrradiada) {
+    const destino = dados.dorIrradiadaPara?.trim();
+    linhas.push(
+      destino
+        ? `Refere irradiação da dor para ${destino}.`
+        : "Refere dor com irradiação, sem localização precisa especificada."
+    );
   }
   linhas.push("");
+
+  // Zonas assinaladas no boneco anatómico
+  linhas.push("Zonas identificadas no diagrama corporal:");
+  if (dados.zonasCorporais.length === 0) {
+    linhas.push("Sem zonas assinaladas.");
+  } else {
+    linhas.push(`- ${juntarComE(dados.zonasCorporais.map((z) => NOME_ZONA[z]))}.`);
+  }
+  linhas.push("");
+
+  // Fatores de agravamento / alívio
+  if (dados.fatoresAgravamento.length > 0) {
+    linhas.push(
+      `Fatores de agravamento: sintomatologia agravada ${juntarComE(
+        dados.fatoresAgravamento.map((f) => FATOR_AGRAVAMENTO_TEXTO[f])
+      )}.`
+    );
+  }
+  if (dados.fatoresAlivio.length > 0) {
+    linhas.push(
+      `Fatores de alívio: sintomatologia aliviada ${juntarComE(
+        dados.fatoresAlivio.map((f) => FATOR_ALIVIO_TEXTO[f])
+      )}.`
+    );
+  }
+  if (dados.fatoresAgravamento.length > 0 || dados.fatoresAlivio.length > 0) linhas.push("");
 
   // Observações adicionais
   if (dados.observacoes?.trim()) {
@@ -172,39 +160,16 @@ export function gerarRelatorioClinico(
   }
 
   // Impressão clínica global (resumo automático)
-  const regioesAlteradas = dados.regioesTeste.filter((r) => r.grau !== "sem");
-  if (regioesAlteradas.length > 0) {
-    const nomesRegioes = juntarComE(regioesAlteradas.map((r) => NOME_REGIAO[r.regiao]));
+  if (dados.zonasCorporais.length > 0) {
+    const nomesZonas = juntarComE(dados.zonasCorporais.map((z) => NOME_ZONA[z]));
     linhas.push(
-      `Impressão clínica: quadro disfuncional compatível com os achados objetivados em ${nomesRegioes}, ` +
-        `compatível com a sintomatologia referida. Recomenda-se plano de intervenção manual dirigido às ` +
-        `regiões identificadas, com reavaliação da escala de dor e da amplitude funcional em consulta subsequente.`
+      `Impressão clínica: quadro álgico/disfuncional com envolvimento de ${nomesZonas}, compatível com a ` +
+        `sintomatologia referida. Recomenda-se plano de intervenção manual dirigido às zonas identificadas, ` +
+        `com reavaliação da escala de dor em consulta subsequente.`
     );
   } else {
-    linhas.push(
-      "Impressão clínica: Teste de Carga sem alterações funcionais relevantes nas regiões avaliadas."
-    );
+    linhas.push("Impressão clínica: sem zonas corporais assinaladas; recomenda-se reavaliação clínica dirigida.");
   }
 
   return linhas.join("\n");
 }
-
-// ---------------------------------------------------------------------
-// 4. Exemplo de utilização (referência — remover/mover para testes)
-// ---------------------------------------------------------------------
-//
-// const relatorio = gerarRelatorioClinico(
-//   {
-//     pacienteId: "uuid-paciente",
-//     consultaId: "uuid-consulta",
-//     sintomasPrincipais: ["dor lombar", "rigidez matinal"],
-//     escalaDor: 6,
-//     regioesTeste: [
-//       { regiao: "lombar", grau: "moderada", tiposRestricao: ["articular", "muscular"] },
-//       { regiao: "membro_inferior_direito", grau: "ligeira", tiposRestricao: ["fascial"], lado: "direito" },
-//     ],
-//     observacoes: "Agravamento ao fim do dia, melhora com movimento.",
-//   },
-//   { nomePaciente: "Ana Silva" }
-// );
-// console.log(relatorio);
