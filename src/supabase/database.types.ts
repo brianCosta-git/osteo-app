@@ -4,7 +4,7 @@
 // `supabase gen types typescript --linked` para tipos sempre em sincronia.
 // =====================================================================
 
-import type { DadosTesteCargaJSON } from "../types/clinical";
+import type { DadosTesteCargaJSON, ZonaPersonalizada } from "../types/clinical";
 import type { EstadoConsulta, TipoConsulta } from "../types/scheduling";
 
 export type EspecialidadeTerapeuta = "osteopata" | "fisioterapeuta" | "massagista";
@@ -57,16 +57,22 @@ export type AnamneseTesteCargaRow = {
   consulta_id: string;
   paciente_id: string;
   terapeuta_id: string;
+  mecanismo_lesao: string | null;
   sintomas_principais: string[] | null;
   escala_dor: number | null;
   dados_teste_carga: DadosTesteCargaJSON;
+  zonas_personalizadas: ZonaPersonalizada[];
   dor_irradiada: boolean;
   dor_irradiada_para: string | null;
   tipo_dor: string[];
+  tipo_dor_outro: string | null;
   fatores_agravamento: string[];
+  fator_agravamento_outro: string | null;
   fatores_alivio: string[];
+  fator_alivio_outro: string | null;
   relatorio_gerado: string | null;
   observacoes: string | null;
+  notas_tratamento: string | null;
   criado_em: string;
 };
 

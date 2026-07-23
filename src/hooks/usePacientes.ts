@@ -19,7 +19,7 @@ export function usePacientes() {
       setPacientes(await listarPacientes());
       setErro(null);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao carregar pacientes.");
+      setErro(e instanceof Error ? e.message : "Erro ao carregar utentes.");
     } finally {
       setCarregando(false);
     }

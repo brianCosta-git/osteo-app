@@ -36,6 +36,20 @@ export default defineConfig({
         // App-shell: os dados clínicos vêm sempre do Supabase (network),
         // só o "shell" (HTML/JS/CSS/ícones) fica cacheado para arranque offline.
         globPatterns: ["**/*.{js,css,html,svg,png,ico}"],
+        // O motor de análise de PDF (pdfjs-dist) só é carregado quando se
+        // analisa um exame — não faz sentido pré-cachear os seus ~2,6 MB
+        // no arranque da app para quem nunca usa o módulo de Exames.
+        globIgnores: ["**/pdf-*.js", "**/pdf.worker-*.mjs"],
+        runtimeCaching: [
+          {
+            urlPattern: /\/(pdf-.*\.js|pdf\.worker-.*\.mjs)$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "pdf-analise-cache",
+              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+        ],
       },
     }),
   ],

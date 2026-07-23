@@ -50,6 +50,33 @@ export async function criarConsulta(terapeutaId: string, input: NovaConsultaInpu
   return data;
 }
 
+export interface EdicaoConsultaInput {
+  pacienteId: string;
+  tipo: TipoConsulta;
+  dataHoraInicio: string; // ISO
+  duracaoMinutos: number;
+  notas?: string;
+}
+
+/** Atualiza dia/hora/tipo/duração/utente de uma consulta já agendada (edição a partir da agenda). */
+export async function atualizarConsulta(consultaId: string, input: EdicaoConsultaInput): Promise<ConsultaRow> {
+  const { data, error } = await supabase
+    .from("consultas")
+    .update({
+      paciente_id: input.pacienteId,
+      tipo: input.tipo,
+      data_hora_inicio: input.dataHoraInicio,
+      duracao_minutos: input.duracaoMinutos,
+      notas: input.notas ?? null,
+    })
+    .eq("id", consultaId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
 /** Ajusta a duração de uma consulta já agendada (ex: prolongar consulta em curso). */
 export async function ajustarDuracaoConsulta(consultaId: string, duracaoMinutos: number): Promise<ConsultaRow> {
   const { data, error } = await supabase

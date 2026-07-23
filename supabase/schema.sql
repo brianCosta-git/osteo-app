@@ -20,13 +20,9 @@ create type especialidade_terapeuta as enum (
   'massagista'
 );
 
--- Tipologia de consulta (define duração padrão, ver tabela tipos_consulta)
-create type tipo_consulta as enum (
-  'primeira_consulta',
-  'manutencao',
-  'osteopatia',
-  'massagem'
-);
+-- Nota: a tipologia de consulta NÃO é um enum — é texto livre com FK para
+-- `tipos_consulta.tipo` (ver tabela 4), porque o terapeuta pode criar
+-- tipos personalizados (ex: "Acupuntura") a qualquer momento na app.
 
 -- Estado do ciclo de vida da consulta
 create type estado_consulta as enum (
@@ -93,7 +89,8 @@ create index idx_pacientes_terapeuta on public.pacientes (terapeuta_id);
 --    mas a duração real fica sempre na tabela `consultas` (flexível).
 -- ---------------------------------------------------------------------
 create table public.tipos_consulta (
-  tipo                    tipo_consulta primary key,
+  -- Texto livre (slug), não enum — permite tipos personalizados criados na app.
+  tipo                    text primary key,
   nome_apresentacao       text not null,
   duracao_padrao_minutos  integer not null check (duracao_padrao_minutos > 0)
 );
@@ -102,7 +99,11 @@ insert into public.tipos_consulta (tipo, nome_apresentacao, duracao_padrao_minut
   ('primeira_consulta', 'Primeira Consulta',        60),
   ('manutencao',        'Consulta de Manutenção',   30),
   ('osteopatia',        'Osteopatia',                45),
-  ('massagem',          'Massagem',                  60);
+  ('massagem',          'Massagem',                  45);
+-- Nota: estas são só as durações INICIAIS do catálogo. O terapeuta pode
+-- reconfigurá-las na área "Duração padrão das consultas" da aplicação
+-- (atualmente guardada em localStorage — ver src/hooks/useConfiguracaoTipos.ts;
+-- pode passar a escrever aqui via src/supabase/tiposConsulta.ts).
 
 -- ---------------------------------------------------------------------
 -- 5. Tabela: consultas
@@ -112,7 +113,7 @@ create table public.consultas (
   id                  uuid primary key default gen_random_uuid(),
   terapeuta_id        uuid not null references public.perfis_terapeutas (id) on delete cascade,
   paciente_id         uuid not null references public.pacientes (id) on delete cascade,
-  tipo                tipo_consulta not null,
+  tipo                text not null references public.tipos_consulta (tipo),
   data_hora_inicio    timestamptz not null,
   duracao_minutos     integer not null check (duracao_minutos > 0),
   -- data_hora_fim calculada automaticamente a partir do início + duração
@@ -141,21 +142,33 @@ create table public.anamneses_testes_carga (
   consulta_id             uuid not null references public.consultas (id) on delete cascade,
   paciente_id             uuid not null references public.pacientes (id) on delete cascade,
   terapeuta_id            uuid not null references public.perfis_terapeutas (id) on delete cascade,
+  -- Como ocorreu a lesão (tipo de movimento/trauma/acontecimento) — primeiro campo do formulário.
+  mecanismo_lesao         text,
   sintomas_principais     text[],
   escala_dor              smallint check (escala_dor between 0 and 10),
   dados_teste_carga       jsonb not null default '[]'::jsonb,
-  -- Exemplo de dados_teste_carga (zonas assinaladas no boneco anatómico):
+  -- Exemplo de dados_teste_carga (zonas prevalentes assinaladas no boneco anatómico):
   -- ["cervical", "ombro_direito", "lombar", "joelho_esquerdo"]
+  zonas_personalizadas    jsonb not null default '[]'::jsonb,
+  -- Zonas escritas manualmente (clique fora das zonas prevalentes), ex:
+  -- [{ "id": "...", "descricao": "face lateral da coxa", "vista": "frente", "x": 0.42, "y": 0.55 }]
   dor_irradiada           boolean not null default false,
   dor_irradiada_para      text,
   tipo_dor                text[] not null default '{}',
-  -- Valores esperados em tipo_dor: moinha | pontada | queimadura | espasmo | dormencia
+  -- Valores esperados em tipo_dor: pontada | queimadura | espasmo | dormencia | desconforto | outro
+  tipo_dor_outro          text,
+  -- Texto livre, só relevante se tipo_dor incluir "outro"
   fatores_agravamento     text[] not null default '{}',
-  -- Valores esperados: sentar | estar_de_pe | movimento | esforco | fim_do_dia | frio
+  -- Valores esperados: sentar | estar_de_pe | movimento | esforco | fim_do_dia | frio | outro
+  fator_agravamento_outro text,
   fatores_alivio          text[] not null default '{}',
-  -- Valores esperados: calor | repouso | movimento | medicacao | alongamento
+  -- Valores esperados: calor | repouso | movimento | medicacao | alongamento | outro
+  fator_alivio_outro      text,
   relatorio_gerado        text,
   observacoes             text,
+  -- Recomendações/exercícios/notas de tratamento, partilháveis com o
+  -- paciente por email/WhatsApp (ver src/components/clinical/TratamentosCuidados.tsx).
+  notas_tratamento        text,
   criado_em               timestamptz not null default now()
 );
 

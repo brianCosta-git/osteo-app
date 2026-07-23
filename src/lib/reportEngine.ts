@@ -14,8 +14,6 @@ import type { Anamnese, FatorAgravamento, FatorAlivio, TipoDor, ZonaCorporal } f
 
 const NOME_ZONA: Record<ZonaCorporal, string> = {
   cervical: "coluna cervical",
-  dorsal: "coluna dorsal",
-  lombar: "coluna lombar",
   ombro_direito: "ombro direito",
   ombro_esquerdo: "ombro esquerdo",
   cotovelo_direito: "cotovelo direito",
@@ -28,19 +26,32 @@ const NOME_ZONA: Record<ZonaCorporal, string> = {
   joelho_esquerdo: "joelho esquerdo",
   tornozelo_direito: "tornozelo direito",
   tornozelo_esquerdo: "tornozelo esquerdo",
+  peito: "região peitoral",
+  abdominal: "região abdominal",
+  quadricep_direito: "quadricípite direito",
+  quadricep_esquerdo: "quadricípite esquerdo",
+  dorsal: "coluna dorsal",
+  lombar: "coluna lombar",
+  coccix: "região coccígea",
 };
 
-const TIPO_DOR_TEXTO: Record<TipoDor, string> = {
-  moinha: "tipo moinha (dor surda e contínua)",
+const TIPO_DOR_TEXTO: Record<Exclude<TipoDor, "outro">, string> = {
   pontada: "tipo pontada (dor aguda e súbita)",
   queimadura: "tipo queimor (sensação de queimadura)",
   espasmo: "tipo espasmo (contração muscular involuntária)",
   dormencia: "acompanhada de dormência/parestesias",
+  desconforto: "tipo desconforto (dor ligeira e mal definida)",
 };
 
-// Nota: os textos já incluem a contração "pela/pelo" (por+a / por+o),
+/** "outro" usa o texto livre indicado pelo terapeuta; os restantes vêm do dicionário fixo. */
+function textoTipoDor(tipo: TipoDor, outro?: string): string {
+  if (tipo === "outro") return outro?.trim() || "tipo não especificado";
+  return TIPO_DOR_TEXTO[tipo];
+}
+
+// Nota: os textos fixos já incluem a contração "pela/pelo" (por+a / por+o),
 // para ligarem diretamente a seguir a "agravada"/"aliviada" sem repetir "por".
-const FATOR_AGRAVAMENTO_TEXTO: Record<FatorAgravamento, string> = {
+const FATOR_AGRAVAMENTO_TEXTO: Record<Exclude<FatorAgravamento, "outro">, string> = {
   sentar: "pela posição de sentado",
   estar_de_pe: "pela permanência de pé",
   movimento: "pelo movimento",
@@ -49,13 +60,24 @@ const FATOR_AGRAVAMENTO_TEXTO: Record<FatorAgravamento, string> = {
   frio: "pela exposição ao frio",
 };
 
-const FATOR_ALIVIO_TEXTO: Record<FatorAlivio, string> = {
+const FATOR_ALIVIO_TEXTO: Record<Exclude<FatorAlivio, "outro">, string> = {
   calor: "pela aplicação de calor",
   repouso: "pelo repouso",
   movimento: "pelo movimento",
   medicacao: "pela medicação",
   alongamento: "pelo alongamento",
 };
+
+/** "outro" usa "por <texto livre>" (sem contração, para ser sempre gramaticalmente válido). */
+function textoFatorAgravamento(fator: FatorAgravamento, outro?: string): string {
+  if (fator === "outro") return `por ${outro?.trim() || "outro fator"}`;
+  return FATOR_AGRAVAMENTO_TEXTO[fator];
+}
+
+function textoFatorAlivio(fator: FatorAlivio, outro?: string): string {
+  if (fator === "outro") return `por ${outro?.trim() || "outro fator"}`;
+  return FATOR_ALIVIO_TEXTO[fator];
+}
 
 // ---------------------------------------------------------------------
 // 2. Helpers
@@ -103,6 +125,12 @@ export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio =
   linhas.push(`Data da avaliação: ${dataRelatorio}`);
   linhas.push("");
 
+  // Mecanismo da lesão
+  if (dados.mecanismoLesao?.trim()) {
+    linhas.push(`Mecanismo da lesão: ${dados.mecanismoLesao.trim()}`);
+    linhas.push("");
+  }
+
   // Queixa principal
   if (dados.sintomasPrincipais.length > 0) {
     linhas.push(
@@ -114,7 +142,9 @@ export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio =
   linhas.push(`Escala de dor (EVA): ${dados.intensidadeDor}/10 — ${classificarEscalaDor(dados.intensidadeDor)}.`);
 
   if (dados.tipoDor.length > 0) {
-    linhas.push(`Caracteriza a dor como ${juntarComE(dados.tipoDor.map((t) => TIPO_DOR_TEXTO[t]))}.`);
+    linhas.push(
+      `Caracteriza a dor como ${juntarComE(dados.tipoDor.map((t) => textoTipoDor(t, dados.tipoDorOutro)))}.`
+    );
   }
 
   if (dados.dorIrradiada) {
@@ -127,12 +157,16 @@ export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio =
   }
   linhas.push("");
 
-  // Zonas assinaladas no boneco anatómico
+  // Zonas assinaladas no boneco anatómico (prevalentes + escritas manualmente)
+  const nomesZonasPrevalentes = dados.zonasCorporais.map((z) => NOME_ZONA[z]);
+  const nomesZonasPersonalizadas = dados.zonasPersonalizadas.map((zp) => zp.descricao.trim()).filter(Boolean);
+  const todasAsZonas = [...nomesZonasPrevalentes, ...nomesZonasPersonalizadas];
+
   linhas.push("Zonas identificadas no diagrama corporal:");
-  if (dados.zonasCorporais.length === 0) {
+  if (todasAsZonas.length === 0) {
     linhas.push("Sem zonas assinaladas.");
   } else {
-    linhas.push(`- ${juntarComE(dados.zonasCorporais.map((z) => NOME_ZONA[z]))}.`);
+    linhas.push(`- ${juntarComE(todasAsZonas)}.`);
   }
   linhas.push("");
 
@@ -140,14 +174,14 @@ export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio =
   if (dados.fatoresAgravamento.length > 0) {
     linhas.push(
       `Fatores de agravamento: sintomatologia agravada ${juntarComE(
-        dados.fatoresAgravamento.map((f) => FATOR_AGRAVAMENTO_TEXTO[f])
+        dados.fatoresAgravamento.map((f) => textoFatorAgravamento(f, dados.fatorAgravamentoOutro))
       )}.`
     );
   }
   if (dados.fatoresAlivio.length > 0) {
     linhas.push(
       `Fatores de alívio: sintomatologia aliviada ${juntarComE(
-        dados.fatoresAlivio.map((f) => FATOR_ALIVIO_TEXTO[f])
+        dados.fatoresAlivio.map((f) => textoFatorAlivio(f, dados.fatorAlivioOutro))
       )}.`
     );
   }
@@ -159,12 +193,18 @@ export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio =
     linhas.push("");
   }
 
+  // Plano de tratamento / recomendações (partilhável com o utente)
+  if (dados.notasTratamento?.trim()) {
+    linhas.push("Tratamentos e outros cuidados recomendados:");
+    linhas.push(dados.notasTratamento.trim());
+    linhas.push("");
+  }
+
   // Impressão clínica global (resumo automático)
-  if (dados.zonasCorporais.length > 0) {
-    const nomesZonas = juntarComE(dados.zonasCorporais.map((z) => NOME_ZONA[z]));
+  if (todasAsZonas.length > 0) {
     linhas.push(
-      `Impressão clínica: quadro álgico/disfuncional com envolvimento de ${nomesZonas}, compatível com a ` +
-        `sintomatologia referida. Recomenda-se plano de intervenção manual dirigido às zonas identificadas, ` +
+      `Impressão clínica: quadro álgico/disfuncional com envolvimento de ${juntarComE(todasAsZonas)}, compatível ` +
+        `com a sintomatologia referida. Recomenda-se plano de intervenção manual dirigido às zonas identificadas, ` +
         `com reavaliação da escala de dor em consulta subsequente.`
     );
   } else {

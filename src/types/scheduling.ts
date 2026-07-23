@@ -2,11 +2,12 @@
 // Tipos do Módulo de Gestão de Agendas
 // =====================================================================
 
-export type TipoConsulta =
-  | "primeira_consulta"
-  | "manutencao"
-  | "osteopatia"
-  | "massagem";
+/**
+ * Identificador de um tipo de consulta. Deixou de ser uma união fixa —
+ * o terapeuta pode criar tipos personalizados (ver useConfiguracaoTipos)
+ * — por isso é apenas uma string (slug gerado a partir do nome).
+ */
+export type TipoConsulta = string;
 
 export type EstadoConsulta =
   | "agendada"
@@ -27,7 +28,7 @@ export const TIPOS_CONSULTA: TipoConsultaConfig[] = [
   { tipo: "primeira_consulta", nomeApresentacao: "Primeira Consulta", duracaoPadraoMinutos: 60 },
   { tipo: "manutencao", nomeApresentacao: "Consulta de Manutenção", duracaoPadraoMinutos: 30 },
   { tipo: "osteopatia", nomeApresentacao: "Osteopatia", duracaoPadraoMinutos: 45 },
-  { tipo: "massagem", nomeApresentacao: "Massagem", duracaoPadraoMinutos: 60 },
+  { tipo: "massagem", nomeApresentacao: "Massagem", duracaoPadraoMinutos: 45 },
 ];
 
 export interface Consulta {

@@ -8,8 +8,10 @@
 // =====================================================================
 
 import { useMemo, useState } from "react";
+import { useConfiguracaoTipos } from "../../hooks/useConfiguracaoTipos";
 import { TIPOS_CONSULTA, type TipoConsulta } from "../../types/scheduling";
 import AppointmentForm, { type NovaConsultaPayload, type PacienteOption } from "./AppointmentForm";
+import ConfiguracaoTipos from "./ConfiguracaoTipos";
 
 export interface ConsultaAgendada {
   id: string;
@@ -61,9 +63,9 @@ function horaFim(hora: string, duracaoMinutos: number): string {
 
 // Dados de demonstração — substituir por useConsultas()/usePacientes() ligados ao Supabase
 const PACIENTES_DEMO: PacienteOption[] = [
-  { id: "demo-1", nome: "Ana Silva" },
-  { id: "demo-2", nome: "João Pereira" },
-  { id: "demo-3", nome: "Marta Costa" },
+  { id: "demo-1", nome: "Ana Silva", telefone: "912 345 678" },
+  { id: "demo-2", nome: "João Pereira", telefone: "913 555 222" },
+  { id: "demo-3", nome: "Marta Costa", telefone: "961 234 567" },
 ];
 
 function consultasDemo(): ConsultaAgendada[] {
@@ -85,6 +87,9 @@ export default function CalendarioAgendamento({
   const [mesReferencia, setMesReferencia] = useState<Date>(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
   const [diaSelecionado, setDiaSelecionado] = useState<string>(paraISO(hoje));
   const [modalAberto, setModalAberto] = useState(false);
+  const [consultaEmEdicao, setConsultaEmEdicao] = useState<ConsultaAgendada | null>(null);
+  const [configAberta, setConfigAberta] = useState(false);
+  const { tipos, atualizarDuracao, criarTipo, removerTipoPersonalizado, reporPadroes } = useConfiguracaoTipos();
 
   const grelha = useMemo(
     () => gerarGrelhaMes(mesReferencia.getFullYear(), mesReferencia.getMonth()),
@@ -117,7 +122,18 @@ export default function CalendarioAgendamento({
   }
 
   function abrirNovoAgendamento() {
+    setConsultaEmEdicao(null);
     setModalAberto(true);
+  }
+
+  function abrirEdicaoConsulta(consulta: ConsultaAgendada) {
+    setConsultaEmEdicao(consulta);
+    setModalAberto(true);
+  }
+
+  function fecharModal() {
+    setModalAberto(false);
+    setConsultaEmEdicao(null);
   }
 
   function handleNovaConsulta(payload: NovaConsultaPayload) {
@@ -128,7 +144,10 @@ export default function CalendarioAgendamento({
       const novoId = crypto.randomUUID();
       pacienteId = novoId;
       pacienteNome = payload.novoUtente.nomeCompleto;
-      setPacientes((atual) => [...atual, { id: novoId, nome: pacienteNome }]);
+      setPacientes((atual) => [
+        ...atual,
+        { id: novoId, nome: pacienteNome, telefone: payload.novoUtente!.telefone, email: payload.novoUtente!.email },
+      ]);
 
       // --- Exemplo de integração com Supabase ---
       // const novo = await criarPaciente(user.id, payload.novoUtente);
@@ -137,23 +156,47 @@ export default function CalendarioAgendamento({
 
     if (!pacienteId) return;
 
-    const novaConsulta: ConsultaAgendada = {
-      id: crypto.randomUUID(),
-      pacienteId,
-      pacienteNome,
-      tipo: payload.tipo,
-      data: payload.data,
-      hora: payload.hora,
-      duracaoMinutos: payload.duracaoMinutos,
-      notas: payload.notas || undefined,
-    };
+    if (payload.id) {
+      // Edição de uma consulta já existente
+      setConsultas((atual) =>
+        atual.map((c) =>
+          c.id === payload.id
+            ? {
+                ...c,
+                pacienteId: pacienteId!,
+                pacienteNome,
+                tipo: payload.tipo,
+                data: payload.data,
+                hora: payload.hora,
+                duracaoMinutos: payload.duracaoMinutos,
+                notas: payload.notas || undefined,
+              }
+            : c
+        )
+      );
 
-    // --- Exemplo de integração com Supabase ---
-    // await criarConsulta(user.id, { pacienteId, tipo: payload.tipo, dataHoraInicio: `${payload.data}T${payload.hora}:00`, duracaoMinutos: payload.duracaoMinutos, notas: payload.notas });
+      // --- Exemplo de integração com Supabase ---
+      // await atualizarConsulta(payload.id, { pacienteId, tipo: payload.tipo, dataHoraInicio: `${payload.data}T${payload.hora}:00`, duracaoMinutos: payload.duracaoMinutos, notas: payload.notas });
+    } else {
+      const novaConsulta: ConsultaAgendada = {
+        id: crypto.randomUUID(),
+        pacienteId,
+        pacienteNome,
+        tipo: payload.tipo,
+        data: payload.data,
+        hora: payload.hora,
+        duracaoMinutos: payload.duracaoMinutos,
+        notas: payload.notas || undefined,
+      };
 
-    setConsultas((atual) => [...atual, novaConsulta]);
+      // --- Exemplo de integração com Supabase ---
+      // await criarConsulta(user.id, { pacienteId, tipo: payload.tipo, dataHoraInicio: `${payload.data}T${payload.hora}:00`, duracaoMinutos: payload.duracaoMinutos, notas: payload.notas });
+
+      setConsultas((atual) => [...atual, novaConsulta]);
+    }
+
     setDiaSelecionado(payload.data);
-    setModalAberto(false);
+    fecharModal();
   }
 
   const nomeMes = mesReferencia.toLocaleDateString("pt-PT", { month: "long", year: "numeric" });
@@ -165,49 +208,58 @@ export default function CalendarioAgendamento({
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
-      {/* Calendário mensal */}
-      <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-3 flex items-center justify-between">
+      {/* Calendário mensal — compacto */}
+      <div className="mx-auto max-w-xs rounded-2xl bg-white p-3 shadow-sm sm:max-w-sm sm:p-4">
+        <div className="mb-2 flex items-center justify-between">
           <button
             type="button"
             onClick={() => mudarMes(-1)}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+            className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
             aria-label="Mês anterior"
           >
             ‹
           </button>
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold capitalize text-slate-900">{nomeMes}</h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-xs font-semibold capitalize text-slate-900">{nomeMes}</h2>
             <button
               type="button"
               onClick={() => {
                 setMesReferencia(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
                 setDiaSelecionado(paraISO(hoje));
               }}
-              className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500 hover:bg-slate-200"
+              className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 hover:bg-slate-200"
             >
               Hoje
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfigAberta(true)}
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="Configurar durações padrão"
+              title="Configurar durações padrão"
+            >
+              ⚙
             </button>
           </div>
           <button
             type="button"
             onClick={() => mudarMes(1)}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+            className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
             aria-label="Mês seguinte"
           >
             ›
           </button>
         </div>
 
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-400">
+        <div className="grid grid-cols-7 gap-0.5 text-center text-[9px] font-medium text-slate-400">
           {DIAS_SEMANA.map((d) => (
-            <div key={d} className="py-1">
+            <div key={d} className="py-0.5">
               {d}
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-7 gap-0.5">
           {grelha.map((dataCelula) => {
             const iso = paraISO(dataCelula);
             const foraDoMes = dataCelula.getMonth() !== mesReferencia.getMonth();
@@ -220,7 +272,7 @@ export default function CalendarioAgendamento({
                 key={iso}
                 type="button"
                 onClick={() => selecionarDia(dataCelula)}
-                className={`relative flex aspect-square flex-col items-center justify-center rounded-lg text-sm transition ${
+                className={`relative flex h-7 flex-col items-center justify-center rounded-md text-[11px] transition sm:h-8 ${
                   selecionado
                     ? "bg-teal-600 font-semibold text-white"
                     : eHoje
@@ -233,7 +285,7 @@ export default function CalendarioAgendamento({
                 {dataCelula.getDate()}
                 {numConsultas > 0 && (
                   <span
-                    className={`absolute bottom-1 h-1.5 w-1.5 rounded-full ${
+                    className={`absolute bottom-0.5 h-1 w-1 rounded-full ${
                       selecionado ? "bg-white" : "bg-teal-500"
                     }`}
                   />
@@ -268,21 +320,28 @@ export default function CalendarioAgendamento({
         ) : (
           <ul className="space-y-2">
             {consultasDoDia.map((c) => {
-              const tipoInfo = TIPOS_CONSULTA.find((t) => t.tipo === c.tipo);
+              const tipoInfo = tipos.find((t) => t.tipo === c.tipo);
+              const telefone = pacientes.find((p) => p.id === c.pacienteId)?.telefone;
               return (
-                <li
-                  key={c.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">{c.pacienteNome}</p>
-                    <p className="text-xs text-slate-500">
-                      {tipoInfo?.nomeApresentacao ?? c.tipo} · {c.duracaoMinutos} min
-                    </p>
-                  </div>
-                  <div className="text-right text-xs font-medium text-teal-700">
-                    {c.hora} – {horaFim(c.hora, c.duracaoMinutos)}
-                  </div>
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => abrirEdicaoConsulta(c)}
+                    className="flex w-full items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-left transition hover:border-teal-300 hover:bg-teal-50/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-800">
+                        {c.pacienteNome}
+                        {telefone ? <span className="font-normal text-slate-500"> · {telefone}</span> : null}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {tipoInfo?.nomeApresentacao ?? c.tipo} · {c.duracaoMinutos} min
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right text-xs font-medium text-teal-700">
+                      {c.hora} – {horaFim(c.hora, c.duracaoMinutos)}
+                    </div>
+                  </button>
                 </li>
               );
             })}
@@ -290,11 +349,11 @@ export default function CalendarioAgendamento({
         )}
       </div>
 
-      {/* Modal de marcação */}
+      {/* Modal de marcação / edição */}
       {modalAberto && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4"
-          onClick={() => setModalAberto(false)}
+          onClick={fecharModal}
         >
           <div
             className="max-h-[92svh] w-full max-w-md overflow-y-auto rounded-t-2xl sm:rounded-2xl"
@@ -303,8 +362,45 @@ export default function CalendarioAgendamento({
             <AppointmentForm
               pacientes={pacientes}
               initialDate={diaSelecionado}
+              tiposDisponiveis={tipos}
+              consultaParaEditar={
+                consultaEmEdicao
+                  ? {
+                      id: consultaEmEdicao.id,
+                      pacienteId: consultaEmEdicao.pacienteId,
+                      tipo: consultaEmEdicao.tipo,
+                      data: consultaEmEdicao.data,
+                      hora: consultaEmEdicao.hora,
+                      duracaoMinutos: consultaEmEdicao.duracaoMinutos,
+                      notas: consultaEmEdicao.notas,
+                    }
+                  : undefined
+              }
               onSubmit={handleNovaConsulta}
-              onCancelar={() => setModalAberto(false)}
+              onCancelar={fecharModal}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Modal de configuração de durações padrão */}
+      {configAberta && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4"
+          onClick={() => setConfigAberta(false)}
+        >
+          <div
+            className="max-h-[92svh] w-full max-w-md overflow-y-auto rounded-t-2xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ConfiguracaoTipos
+              tipos={tipos}
+              tiposBase={TIPOS_CONSULTA.map((t) => t.tipo)}
+              onAtualizarDuracao={atualizarDuracao}
+              onCriarTipo={criarTipo}
+              onRemoverTipo={removerTipoPersonalizado}
+              onReporPadroes={reporPadroes}
+              onFechar={() => setConfigAberta(false)}
             />
           </div>
         </div>
