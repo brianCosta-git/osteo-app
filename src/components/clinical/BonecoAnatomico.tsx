@@ -4,8 +4,8 @@
 // Diagrama anatómico simplificado (vista de frente, SVG) com zonas
 // clicáveis. As zonas selecionadas ficam destacadas visualmente.
 // As lateralidades ("direito"/"esquerdo") referem-se sempre ao lado do
-// PRÓPRIO PACIENTE — por isso aparecem trocadas em relação ao ecrã
-// (o ombro direito do paciente fica do lado esquerdo do desenho).
+// PRÓPRIO UTENTE — por isso aparecem trocadas em relação ao ecrã
+// (o ombro direito do utente fica do lado esquerdo do desenho).
 // =====================================================================
 
 import type { ZonaCorporal } from "../../types/clinical";

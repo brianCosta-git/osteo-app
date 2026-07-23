@@ -263,7 +263,7 @@ export default function CalendarioAgendamento({
             onClick={abrirNovoAgendamento}
             className="w-full rounded-xl border border-dashed border-slate-300 py-6 text-sm text-slate-400 hover:border-teal-400 hover:text-teal-600"
           >
-            Sem consultas agendadas. Toque para marcar a primeira.
+            Sem consultas agendadas. Toque para agendar a primeira.
           </button>
         ) : (
           <ul className="space-y-2">

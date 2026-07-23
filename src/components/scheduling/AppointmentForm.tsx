@@ -162,7 +162,7 @@ export default function AppointmentForm({
       className="mx-auto w-full max-w-md space-y-6 rounded-2xl bg-white p-5 shadow-sm sm:p-6"
     >
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">Marcar Consulta</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Agendar Consulta</h2>
         <p className="text-sm text-slate-500">Escolha o tipo e ajuste a duração livremente.</p>
       </div>
 
@@ -380,7 +380,7 @@ export default function AppointmentForm({
           disabled={!podeSubmeter}
           className="flex-1 rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
-          Confirmar Marcação
+          Confirmar Agendamento
         </button>
       </div>
     </form>

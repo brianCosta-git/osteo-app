@@ -82,7 +82,7 @@ function juntarComE(termos: string[]): string {
 // ---------------------------------------------------------------------
 
 export interface OpcoesRelatorio {
-  /** Nome do paciente, se se pretender incluir no cabeçalho. */
+  /** Nome do utente, se se pretender incluir no cabeçalho. */
   nomePaciente?: string;
   /** Data da avaliação (ISO ou já formatada); default: data atual. */
   data?: string;
@@ -90,7 +90,7 @@ export interface OpcoesRelatorio {
 
 /**
  * Recebe os dados rápidos da Anamnese e devolve um relatório clínico
- * formal, em PT-PT, pronto a inserir no processo do paciente.
+ * formal, em PT-PT, pronto a inserir no processo clínico do utente.
  */
 export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio = {}): string {
   const dataRelatorio =
@@ -99,14 +99,14 @@ export function gerarRelatorioClinico(dados: Anamnese, opcoes: OpcoesRelatorio =
   const linhas: string[] = [];
 
   linhas.push("RELATÓRIO DE AVALIAÇÃO CLÍNICA — ANAMNESE");
-  if (opcoes.nomePaciente) linhas.push(`Paciente: ${opcoes.nomePaciente}`);
+  if (opcoes.nomePaciente) linhas.push(`Utente: ${opcoes.nomePaciente}`);
   linhas.push(`Data da avaliação: ${dataRelatorio}`);
   linhas.push("");
 
   // Queixa principal
   if (dados.sintomasPrincipais.length > 0) {
     linhas.push(
-      `Queixa principal: o paciente refere ${juntarComE(dados.sintomasPrincipais.map((s) => s.toLowerCase()))}.`
+      `Queixa principal: o utente refere ${juntarComE(dados.sintomasPrincipais.map((s) => s.toLowerCase()))}.`
     );
   }
 

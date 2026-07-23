@@ -172,7 +172,7 @@ export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuard
       <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
         <h3 className="mb-1 text-sm font-semibold text-slate-700">Zonas a tratar</h3>
         <p className="mb-3 text-xs text-slate-500">
-          Toque no boneco (ou na lista) para marcar as zonas — lateralidade do lado do próprio paciente.
+          Toque no boneco (ou na lista) para marcar as zonas — lateralidade do lado do próprio utente.
         </p>
         <BonecoAnatomico value={zonasCorporais} onChange={setZonasCorporais} />
       </div>
