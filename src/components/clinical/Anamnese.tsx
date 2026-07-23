@@ -2,21 +2,37 @@
 // Anamnese.tsx
 // -----------------------------------------------------------------------
 // Fluxo de preenchimento rápido do módulo clínico: boneco anatómico
-// (zonas a tratar), intensidade da dor, dor irradiada, tipo de dor e
-// fatores de agravamento/alívio. O relatório em PT-PT é gerado em tempo
-// real (gerarRelatorioClinico) à medida que o terapeuta clica.
+// (zonas a tratar, frente/costas), intensidade da dor, dor irradiada,
+// tipo de dor, fatores de agravamento/alívio e recomendações de
+// tratamento. O relatório em PT-PT é gerado em tempo real
+// (gerarRelatorioClinico) à medida que o terapeuta clica. "Guardar
+// Anamnese" grava o relatório diretamente no computador do terapeuta
+// (ver src/lib/fileSave.ts).
 // =====================================================================
 
 import { useMemo, useState } from "react";
+import { guardarFicheiroLocal } from "../../lib/fileSave";
 import { gerarRelatorioClinico } from "../../lib/reportEngine";
-import type { Anamnese as AnamneseData, FatorAgravamento, FatorAlivio, TipoDor, ZonaCorporal } from "../../types/clinical";
+import type {
+  Anamnese as AnamneseData,
+  FatorAgravamento,
+  FatorAlivio,
+  TipoDor,
+  ZonaCorporal,
+  ZonaPersonalizada,
+} from "../../types/clinical";
 import BonecoAnatomico from "./BonecoAnatomico";
 import RelatorioPreview from "./RelatorioPreview";
+import TratamentosCuidados from "./TratamentosCuidados";
 
 export interface AnamneseProps {
   pacienteId: string;
   consultaId: string;
   nomePaciente?: string;
+  /** Email do paciente — usado no botão "Enviar por Email" de Tratamentos e Outros Cuidados. */
+  emailPaciente?: string;
+  /** Contacto telefónico do paciente — usado no botão "Enviar por WhatsApp". */
+  telefonePaciente?: string;
   /** Chamado com os dados da anamnese + relatório já gerado, ao gravar. */
   onGuardar?: (dados: AnamneseData, relatorioGerado: string) => void;
 }
@@ -24,11 +40,12 @@ export interface AnamneseProps {
 const SUGESTOES_SINTOMAS = ["Dor lombar", "Dor cervical", "Rigidez matinal", "Formigueiro", "Tontura", "Cefaleias"];
 
 const TIPOS_DOR: { valor: TipoDor; label: string }[] = [
-  { valor: "moinha", label: "Moinha" },
   { valor: "pontada", label: "Pontada" },
   { valor: "queimadura", label: "Queimadura" },
   { valor: "espasmo", label: "Espasmo" },
   { valor: "dormencia", label: "Dormência" },
+  { valor: "desconforto", label: "Desconforto" },
+  { valor: "outro", label: "Outro" },
 ];
 
 const FATORES_AGRAVAMENTO: { valor: FatorAgravamento; label: string }[] = [
@@ -38,6 +55,7 @@ const FATORES_AGRAVAMENTO: { valor: FatorAgravamento; label: string }[] = [
   { valor: "esforco", label: "Piora com esforço" },
   { valor: "fim_do_dia", label: "Piora ao fim do dia" },
   { valor: "frio", label: "Piora com frio" },
+  { valor: "outro", label: "Outro" },
 ];
 
 const FATORES_ALIVIO: { valor: FatorAlivio; label: string }[] = [
@@ -46,46 +64,73 @@ const FATORES_ALIVIO: { valor: FatorAlivio; label: string }[] = [
   { valor: "movimento", label: "Melhora em movimento" },
   { valor: "medicacao", label: "Melhora com medicação" },
   { valor: "alongamento", label: "Melhora com alongamento" },
+  { valor: "outro", label: "Outro" },
 ];
 
-export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuardar }: AnamneseProps) {
+export default function Anamnese({
+  pacienteId,
+  consultaId,
+  nomePaciente,
+  emailPaciente,
+  telefonePaciente,
+  onGuardar,
+}: AnamneseProps) {
+  const [mecanismoLesao, setMecanismoLesao] = useState("");
   const [sintomasPrincipais, setSintomasPrincipais] = useState<string[]>([]);
   const [novoSintoma, setNovoSintoma] = useState("");
   const [zonasCorporais, setZonasCorporais] = useState<ZonaCorporal[]>([]);
+  const [zonasPersonalizadas, setZonasPersonalizadas] = useState<ZonaPersonalizada[]>([]);
   const [intensidadeDor, setIntensidadeDor] = useState(0);
   const [dorIrradiada, setDorIrradiada] = useState(false);
   const [dorIrradiadaPara, setDorIrradiadaPara] = useState("");
   const [tipoDor, setTipoDor] = useState<TipoDor[]>([]);
+  const [tipoDorOutro, setTipoDorOutro] = useState("");
   const [fatoresAgravamento, setFatoresAgravamento] = useState<FatorAgravamento[]>([]);
+  const [fatorAgravamentoOutro, setFatorAgravamentoOutro] = useState("");
   const [fatoresAlivio, setFatoresAlivio] = useState<FatorAlivio[]>([]);
+  const [fatorAlivioOutro, setFatorAlivioOutro] = useState("");
   const [observacoes, setObservacoes] = useState("");
+  const [notasTratamento, setNotasTratamento] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
 
   const dados: AnamneseData = useMemo(
     () => ({
       pacienteId,
       consultaId,
+      mecanismoLesao: mecanismoLesao.trim() || undefined,
       sintomasPrincipais,
       zonasCorporais,
+      zonasPersonalizadas,
       intensidadeDor,
       dorIrradiada,
       dorIrradiadaPara: dorIrradiada ? dorIrradiadaPara : undefined,
       tipoDor,
+      tipoDorOutro: tipoDor.includes("outro") ? tipoDorOutro : undefined,
       fatoresAgravamento,
+      fatorAgravamentoOutro: fatoresAgravamento.includes("outro") ? fatorAgravamentoOutro : undefined,
       fatoresAlivio,
+      fatorAlivioOutro: fatoresAlivio.includes("outro") ? fatorAlivioOutro : undefined,
       observacoes,
+      notasTratamento,
     }),
     [
       pacienteId,
       consultaId,
+      mecanismoLesao,
       sintomasPrincipais,
       zonasCorporais,
+      zonasPersonalizadas,
       intensidadeDor,
       dorIrradiada,
       dorIrradiadaPara,
       tipoDor,
+      tipoDorOutro,
       fatoresAgravamento,
+      fatorAgravamentoOutro,
       fatoresAlivio,
+      fatorAlivioOutro,
       observacoes,
+      notasTratamento,
     ]
   );
 
@@ -114,13 +159,56 @@ export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuard
     setFatoresAlivio((atual) => (atual.includes(fator) ? atual.filter((f) => f !== fator) : [...atual, fator]));
   }
 
+  async function handleGuardar() {
+    setAGuardar(true);
+    try {
+      const hoje = new Date();
+      const dataLocal = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(
+        hoje.getDate()
+      ).padStart(2, "0")}`;
+      const nomeFicheiro = `anamnese-${(nomePaciente ?? "paciente").toLowerCase().replace(/\s+/g, "-")}-${dataLocal}.txt`;
+      await guardarFicheiroLocal(nomeFicheiro, relatorio, {
+        mimeType: "text/plain",
+        descricaoTipo: "Relatório de anamnese",
+      });
+      onGuardar?.(dados, relatorio);
+    } finally {
+      setAGuardar(false);
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5">
       <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
         <h2 className="text-lg font-semibold text-slate-900">Anamnese</h2>
         <p className="mb-4 text-sm text-slate-500">Sintomas, dor e zonas a tratar — tudo por cliques.</p>
 
-        {/* Sintomas principais — chips */}
+        {/* Mecanismo da lesão — primeiro campo, texto livre */}
+        <label htmlFor="mecanismo-lesao" className="mb-1.5 block text-sm font-medium text-slate-700">
+          Mecanismo da lesão
+        </label>
+        <textarea
+          id="mecanismo-lesao"
+          value={mecanismoLesao}
+          onChange={(e) => setMecanismoLesao(e.target.value)}
+          rows={3}
+          placeholder="Como ocorreu a lesão? Ex: movimento de torção ao levantar peso, queda sobre o ombro direito..."
+          className="w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+        />
+      </div>
+
+      {/* Zonas a tratar (boneco compacto) + Sintomas principais, lado a lado */}
+      <div className="grid grid-cols-1 gap-5 rounded-2xl bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6">
+        <div>
+          <h3 className="mb-3 text-sm font-semibold text-slate-700">Zonas a tratar</h3>
+          <BonecoAnatomico
+            value={zonasCorporais}
+            onChange={setZonasCorporais}
+            zonasPersonalizadas={zonasPersonalizadas}
+            onChangeZonasPersonalizadas={setZonasPersonalizadas}
+          />
+        </div>
+
         <div>
           <span className="mb-1.5 block text-sm font-medium text-slate-700">Sintomas principais</span>
 
@@ -166,15 +254,6 @@ export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuard
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
           />
         </div>
-      </div>
-
-      {/* Boneco anatómico */}
-      <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
-        <h3 className="mb-1 text-sm font-semibold text-slate-700">Zonas a tratar</h3>
-        <p className="mb-3 text-xs text-slate-500">
-          Toque no boneco (ou na lista) para marcar as zonas — lateralidade do lado do próprio paciente.
-        </p>
-        <BonecoAnatomico value={zonasCorporais} onChange={setZonasCorporais} />
       </div>
 
       {/* Dor: intensidade, irradiação, tipo */}
@@ -253,6 +332,15 @@ export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuard
               );
             })}
           </div>
+          {tipoDor.includes("outro") && (
+            <input
+              type="text"
+              value={tipoDorOutro}
+              onChange={(e) => setTipoDorOutro(e.target.value)}
+              placeholder="Descreva o tipo de dor"
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+          )}
         </div>
       </div>
 
@@ -273,6 +361,15 @@ export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuard
               </label>
             ))}
           </div>
+          {fatoresAgravamento.includes("outro") && (
+            <input
+              type="text"
+              value={fatorAgravamentoOutro}
+              onChange={(e) => setFatorAgravamentoOutro(e.target.value)}
+              placeholder="Descreva o fator"
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+          )}
         </div>
 
         <div>
@@ -290,6 +387,15 @@ export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuard
               </label>
             ))}
           </div>
+          {fatoresAlivio.includes("outro") && (
+            <input
+              type="text"
+              value={fatorAlivioOutro}
+              onChange={(e) => setFatorAlivioOutro(e.target.value)}
+              placeholder="Descreva o fator"
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+          )}
         </div>
       </div>
 
@@ -307,14 +413,24 @@ export default function Anamnese({ pacienteId, consultaId, nomePaciente, onGuard
         />
       </div>
 
+      {/* Tratamentos e Outros Cuidados */}
+      <TratamentosCuidados
+        value={notasTratamento}
+        onChange={setNotasTratamento}
+        nomePaciente={nomePaciente}
+        emailPaciente={emailPaciente}
+        telefonePaciente={telefonePaciente}
+      />
+
       <RelatorioPreview relatorio={relatorio} />
 
       <button
         type="button"
-        onClick={() => onGuardar?.(dados, relatorio)}
-        className="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700"
+        onClick={handleGuardar}
+        disabled={aGuardar}
+        className="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:opacity-60"
       >
-        Guardar Anamnese
+        {aGuardar ? "A guardar…" : "Guardar Anamnese"}
       </button>
     </div>
   );

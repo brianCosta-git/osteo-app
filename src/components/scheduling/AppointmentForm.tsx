@@ -11,7 +11,7 @@
 // =====================================================================
 
 import { useState } from "react";
-import { TIPOS_CONSULTA, type TipoConsulta } from "../../types/scheduling";
+import { TIPOS_CONSULTA, type TipoConsulta, type TipoConsultaConfig } from "../../types/scheduling";
 
 // Duração mínima/máxima permitida no ajuste manual (minutos)
 const DURACAO_MIN = 15;
@@ -21,6 +21,8 @@ const DURACAO_STEP = 5;
 export interface PacienteOption {
   id: string;
   nome: string;
+  telefone?: string;
+  email?: string;
 }
 
 /** Dados de um utente criado na hora, diretamente no fluxo de agendamento. */
@@ -33,6 +35,8 @@ export interface NovoUtenteInline {
 }
 
 export interface NovaConsultaPayload {
+  /** Presente quando se está a editar uma consulta já existente (em vez de criar uma nova). */
+  id?: string;
   /** Preenchido quando se escolhe um utente já existente. */
   pacienteId?: string;
   /** Preenchido quando se cria um novo utente sem sair do ecrã. */
@@ -44,6 +48,17 @@ export interface NovaConsultaPayload {
   notas: string;
 }
 
+/** Valores de uma consulta já agendada, para pré-preencher o formulário em modo de edição. */
+export interface ConsultaParaEditar {
+  id: string;
+  pacienteId: string;
+  tipo: TipoConsulta;
+  data: string;
+  hora: string;
+  duracaoMinutos: number;
+  notas?: string;
+}
+
 export interface AppointmentFormProps {
   /** Lista de pacientes do terapeuta (para o select). Tem um valor de demonstração por omissão. */
   pacientes?: PacienteOption[];
@@ -51,6 +66,10 @@ export interface AppointmentFormProps {
   initialDate?: string;
   /** Hora pré-preenchida (HH:mm). */
   initialHora?: string;
+  /** Catálogo de tipos disponíveis (base + personalizados, ver useConfiguracaoTipos). Sem isto, usa TIPOS_CONSULTA. */
+  tiposDisponiveis?: TipoConsultaConfig[];
+  /** Quando definido, o formulário abre em modo de edição, pré-preenchido com estes valores. */
+  consultaParaEditar?: ConsultaParaEditar;
   /** Callback chamado com os dados da consulta ao submeter o formulário. */
   onSubmit?: (payload: NovaConsultaPayload) => void;
   /** Callback chamado ao cancelar (usado quando o formulário está num modal). */
@@ -76,18 +95,36 @@ export default function AppointmentForm({
   pacientes = PACIENTES_DEMO,
   initialDate,
   initialHora,
+  tiposDisponiveis,
+  consultaParaEditar,
   onSubmit,
   onCancelar,
 }: AppointmentFormProps) {
+  const aEditar = Boolean(consultaParaEditar);
+  const catalogoTipos = tiposDisponiveis ?? TIPOS_CONSULTA;
+
+  /** Duração padrão configurada para um tipo, com fallback ao catálogo estático. */
+  function duracaoPadraoDe(tipoConsulta: TipoConsulta): number {
+    return catalogoTipos.find((t) => t.tipo === tipoConsulta)?.duracaoPadraoMinutos ?? 45;
+  }
+
+  const tipoPorDefeito =
+    consultaParaEditar?.tipo ??
+    catalogoTipos.find((t) => t.tipo === "osteopatia")?.tipo ??
+    catalogoTipos[0]?.tipo ??
+    "osteopatia";
+
   const [modoUtente, setModoUtente] = useState<"existente" | "novo">("existente");
-  const [tipo, setTipo] = useState<TipoConsulta>("osteopatia");
+  const [tipo, setTipo] = useState<TipoConsulta>(tipoPorDefeito);
   const [duracaoMinutos, setDuracaoMinutos] = useState<number>(
-    TIPOS_CONSULTA.find((t) => t.tipo === "osteopatia")?.duracaoPadraoMinutos ?? 45
+    () => consultaParaEditar?.duracaoMinutos ?? duracaoPadraoDe(tipoPorDefeito)
   );
-  const [pacienteId, setPacienteId] = useState<string>(pacientes[0]?.id ?? "");
-  const [data, setData] = useState<string>(initialDate ?? (() => new Date().toISOString().slice(0, 10))());
-  const [hora, setHora] = useState<string>(initialHora ?? "09:00");
-  const [notas, setNotas] = useState<string>("");
+  const [pacienteId, setPacienteId] = useState<string>(consultaParaEditar?.pacienteId ?? pacientes[0]?.id ?? "");
+  const [data, setData] = useState<string>(
+    consultaParaEditar?.data ?? initialDate ?? (() => new Date().toISOString().slice(0, 10))()
+  );
+  const [hora, setHora] = useState<string>(consultaParaEditar?.hora ?? initialHora ?? "09:00");
+  const [notas, setNotas] = useState<string>(consultaParaEditar?.notas ?? "");
 
   // Campos do novo utente (criação inline)
   const [novoNome, setNovoNome] = useState("");
@@ -98,11 +135,10 @@ export default function AppointmentForm({
 
   const podeSubmeter = modoUtente === "existente" ? Boolean(pacienteId) : novoNome.trim().length > 0;
 
-  /** Ao trocar o tipo de consulta, repõe a duração padrão desse tipo. */
+  /** Ao trocar o tipo de consulta, repõe a duração padrão (configurável) desse tipo. */
   function handleTipoChange(novoTipo: TipoConsulta) {
     setTipo(novoTipo);
-    const padrao = TIPOS_CONSULTA.find((t) => t.tipo === novoTipo)?.duracaoPadraoMinutos;
-    if (padrao) setDuracaoMinutos(padrao);
+    setDuracaoMinutos(duracaoPadraoDe(novoTipo));
   }
 
   /** Ajuste manual da duração — usado tanto pelo slider como pelo input numérico. */
@@ -121,6 +157,7 @@ export default function AppointmentForm({
     if (!podeSubmeter) return;
 
     const payload: NovaConsultaPayload = {
+      ...(consultaParaEditar ? { id: consultaParaEditar.id } : {}),
       tipo,
       data,
       hora,
@@ -162,7 +199,7 @@ export default function AppointmentForm({
       className="mx-auto w-full max-w-md space-y-6 rounded-2xl bg-white p-5 shadow-sm sm:p-6"
     >
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">Marcar Consulta</h2>
+        <h2 className="text-lg font-semibold text-slate-900">{aEditar ? "Editar Consulta" : "Agendar Consulta"}</h2>
         <p className="text-sm text-slate-500">Escolha o tipo e ajuste a duração livremente.</p>
       </div>
 
@@ -200,6 +237,7 @@ export default function AppointmentForm({
             {pacientes.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.nome}
+                {p.telefone ? ` — ${p.telefone}` : ""}
               </option>
             ))}
           </select>
@@ -252,7 +290,7 @@ export default function AppointmentForm({
       <div>
         <span className="mb-1 block text-sm font-medium text-slate-700">Tipo de Consulta</span>
         <div className="grid grid-cols-2 gap-2">
-          {TIPOS_CONSULTA.map((opcao) => {
+          {catalogoTipos.map((opcao) => {
             const ativo = opcao.tipo === tipo;
             return (
               <button
@@ -266,9 +304,7 @@ export default function AppointmentForm({
                 }`}
               >
                 <span className="block font-medium">{opcao.nomeApresentacao}</span>
-                <span className="block text-xs text-slate-400">
-                  {opcao.duracaoPadraoMinutos} min (padrão)
-                </span>
+                <span className="block text-xs text-slate-400">{duracaoPadraoDe(opcao.tipo)} min (padrão)</span>
               </button>
             );
           })}
@@ -380,7 +416,7 @@ export default function AppointmentForm({
           disabled={!podeSubmeter}
           className="flex-1 rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
-          Confirmar Marcação
+          {aEditar ? "Guardar Alterações" : "Confirmar Agendamento"}
         </button>
       </div>
     </form>

@@ -29,16 +29,22 @@ export async function guardarAnamnese(
       terapeuta_id: terapeutaId,
       paciente_id: dados.pacienteId,
       consulta_id: dados.consultaId,
+      mecanismo_lesao: dados.mecanismoLesao ?? null,
       sintomas_principais: dados.sintomasPrincipais,
       escala_dor: dados.intensidadeDor,
       dados_teste_carga: dados.zonasCorporais,
+      zonas_personalizadas: dados.zonasPersonalizadas,
       dor_irradiada: dados.dorIrradiada,
       dor_irradiada_para: dados.dorIrradiadaPara ?? null,
       tipo_dor: dados.tipoDor,
+      tipo_dor_outro: dados.tipoDorOutro ?? null,
       fatores_agravamento: dados.fatoresAgravamento,
+      fator_agravamento_outro: dados.fatorAgravamentoOutro ?? null,
       fatores_alivio: dados.fatoresAlivio,
+      fator_alivio_outro: dados.fatorAlivioOutro ?? null,
       relatorio_gerado: relatorioGerado,
       observacoes: dados.observacoes ?? null,
+      notas_tratamento: dados.notasTratamento ?? null,
     })
     .select()
     .single();
